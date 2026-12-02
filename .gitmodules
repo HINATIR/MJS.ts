@@ -1,0 +1,3 @@
+[submodule "scripts/majsoul-client-data"]
+	path = scripts/majsoul-client-data
+	url = https://github.com/Apricot-S/majsoul-client-data.git

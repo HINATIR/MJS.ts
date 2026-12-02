@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+*.tsbuildinfo
+
+# Generated runtime data
+fetched/
+extracted/
+converted/
+temp

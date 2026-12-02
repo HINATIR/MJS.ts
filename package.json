@@ -1,0 +1,38 @@
+{
+  "name": "mahjong-soul-api",
+  "version": "0.1.0",
+  "description": "Typed TypeScript client for Mahjong Soul's protobuf WebSocket API.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "proto"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "generate": "node scripts/generate-protobuf-api.mjs && node scripts/merge-service-apis.mjs && prettier --write src/types.ts src/lobby.ts src/route.ts src/fast-test.ts",
+    "test": "npm run build && node --test",
+    "example:fetch-account": "tsx examples/fetch-account.ts",
+    "example:recent-records": "tsx examples/recent-records.ts",
+    "example:download-record": "tsx examples/download-record.ts"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "protobufjs": "^8.7.2",
+    "ws": "^8.21.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.5.13",
+    "prettier": "^3.10.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
