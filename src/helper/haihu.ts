@@ -6,57 +6,113 @@ import type {
   Wrapper,
 } from "../types.js";
 
-export interface DecodedGameRecordEvent {
+/**
+ * Resolve a Mahjong Soul paipu URL or identifier to the actual match UUID.
+ *
+ * Shared anonymous URLs use the form:
+ *   <encoded-match-id>_a<account-id>_2
+ */
+export function resolveMatchUUID(value: string): string {
+  const input = value.trim();
+  if (!input) {
+    throw new Error("牌譜URLまたは牌譜UUIDが空です。");
+  }
+
+  const paipu = input.match(/[?&]paipu=([^&#\s]+)/i)?.[1];
+  const identifier = paipu ? decodeURIComponent(paipu) : input;
+  const parts = identifier.split("_");
+
+  let matchUUID = parts[0];
+
+  if (parts.length >= 3 && parts[2] === "2") {
+    matchUUID = decodeAnonymousMatchUUID(matchUUID);
+  }
+
+  if (!matchUUID) {
+    throw new Error("牌譜UUIDを取得できませんでした。");
+  }
+
+  return matchUUID;
+}
+
+function decodeAnonymousMatchUUID(value: string): string {
+  const zero = "0".charCodeAt(0);
+  const alpha = "a".charCodeAt(0);
+
+  let result = "";
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value.charCodeAt(index);
+    let digit: number;
+
+    if (character >= zero && character < zero + 10) {
+      digit = character - zero;
+    } else if (character >= alpha && character < alpha + 26) {
+      digit = character - alpha + 10;
+    } else {
+      result += value[index];
+      continue;
+    }
+
+    digit = (digit + 55 - index) % 36;
+    result += digit < 10
+      ? String.fromCharCode(digit + zero)
+      : String.fromCharCode(digit + alpha - 10);
+  }
+
+  return result;
+}
+
+interface LegacyDecodedGameRecordEvent {
   index: number;
   name: string | null;
   data: unknown;
 }
 
-export interface DecodedGameRecordData {
+interface LegacyDecodedGameRecordData {
   name: string | null;
   data: DecodedGameDetailRecords;
-  records: DecodedGameRecordEvent[];
-  actions: DecodedGameAction[];
+  records: LegacyDecodedGameRecordEvent[];
+  actions: LegacyDecodedGameAction[];
 }
 
-export interface DecodedGameDetailRecords
+interface LegacyDecodedGameDetailRecords
   extends Omit<GameDetailRecords, "actions"> {
-  actions: DecodedGameAction[];
+  actions: LegacyDecodedGameAction[];
 }
 
-export type DecodedResGameRecord = Omit<ResGameRecord, "data"> & {
-  data?: DecodedGameRecordData;
+export type LegacyDecodedResGameRecord = Omit<ResGameRecord, "data"> & {
+  data?: LegacyDecodedGameRecordData;
 };
 
-export interface DecodedGameAction extends Omit<GameAction, "result"> {
+interface LegacyDecodedGameAction extends Omit<GameAction, "result"> {
   result_name: string | null;
   result: unknown;
 }
 
-export interface JsCompatibleGameRecordEvent {
+export interface DecodedRecordEvent {
   name: string | null;
   data: unknown;
 }
 
-export interface JsCompatibleGameAction extends Omit<GameAction, "result"> {
-  result: JsCompatibleGameRecordEvent | null;
+export interface DecodedGameAction extends Omit<GameAction, "result"> {
+  result: DecodedRecordEvent | null;
 }
 
-export interface JsCompatibleGameDetailRecords
+export interface DecodedGameDetailRecords
   extends Omit<GameDetailRecords, "records" | "actions"> {
-  records: JsCompatibleGameRecordEvent[];
-  actions: JsCompatibleGameAction[];
+  records: DecodedRecordEvent[];
+  actions: DecodedGameAction[];
 }
 
-export interface JsCompatibleGameRecordData {
+export interface DecodedGameRecordData {
   name: string | null;
-  data: JsCompatibleGameDetailRecords;
+  data: DecodedGameDetailRecords;
 }
 
 function decodeAction(
   client: MajsoulWssClient,
   action: GameAction,
-): DecodedGameAction {
+): LegacyDecodedGameAction {
   let resultName: string | null = null;
   let result: unknown = null;
 
@@ -148,7 +204,7 @@ export function decodeGameRecordData(
 export function decodeGameRecordData(
   client: MajsoulWssClient,
   payload: Uint8Array,
-): JsCompatibleGameRecordData {
+): DecodedGameRecordData {
   const wrapper = client.decodePayload<Wrapper>("Wrapper", payload);
 
   if (!wrapper?.data?.length) {
@@ -181,7 +237,7 @@ export function decodeGameRecordData(
   });
 
   const actions = (details.actions ?? []).map((action) => {
-    let decodedResult: JsCompatibleGameRecordEvent | null = null;
+    let decodedResult: DecodedRecordEvent | null = null;
 
     if (action.result?.length) {
       try {
@@ -213,7 +269,7 @@ export function decodeGameRecordData(
     ...details,
     records,
     actions,
-  } as JsCompatibleGameDetailRecords;
+  } as DecodedGameDetailRecords;
 
   return {
     name: wrapper.name ?? null,

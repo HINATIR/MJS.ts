@@ -6,6 +6,7 @@ import {
   decodeGameRecordData,
   gameMetaMode,
   MahjongSoulSession,
+  resolveMatchUUID,
 } from "../src/index.js";
 
 const token = process.env.MAHJONG_SOUL_TOKEN;
@@ -15,14 +16,6 @@ const outputDirectory = path.resolve("temp", "records");
 
 function safeFileName(uuid: string): string {
   return uuid.replace(/[^A-Za-z0-9_-]/g, "_");
-}
-
-function normalizeMatchUUID(value: string): string {
-  const input = value.trim();
-  const paipu = input.match(/[?&]paipu=([^&#\s]+)/i)?.[1];
-  const uuid = paipu ? decodeURIComponent(paipu) : input;
-
-  return uuid.replace(/_a\d+$/i, "");
 }
 
 function formatGameRule(record: Awaited<ReturnType<MahjongSoulSession["lq"]["Lobby"]["fetchGameRecord"]>>): string {
@@ -81,7 +74,7 @@ async function main() {
     throw new Error("牌譜UUIDが空です。");
   }
 
-  const uuid = normalizeMatchUUID(inputUUID);
+  const uuid = resolveMatchUUID(inputUUID);
 
   if (uuid !== inputUUID) {
     console.log(`入力から牌譜UUIDを抽出しました: ${uuid}`);
