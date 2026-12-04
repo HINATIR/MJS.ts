@@ -1,5 +1,5 @@
 {
-  "name": "mahjong-soul-api",
+  "name": "mjs.ts",
   "version": "0.1.0",
   "description": "Typed TypeScript client for Mahjong Soul's protobuf WebSocket API.",
   "type": "module",
