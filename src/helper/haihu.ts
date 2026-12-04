@@ -33,6 +33,26 @@ export interface DecodedGameAction extends Omit<GameAction, "result"> {
   result: unknown;
 }
 
+export interface JsCompatibleGameRecordEvent {
+  name: string | null;
+  data: unknown;
+}
+
+export interface JsCompatibleGameAction extends Omit<GameAction, "result"> {
+  result: JsCompatibleGameRecordEvent | null;
+}
+
+export interface JsCompatibleGameDetailRecords
+  extends Omit<GameDetailRecords, "records" | "actions"> {
+  records: JsCompatibleGameRecordEvent[];
+  actions: JsCompatibleGameAction[];
+}
+
+export interface JsCompatibleGameRecordData {
+  name: string | null;
+  data: JsCompatibleGameDetailRecords;
+}
+
 function decodeAction(
   client: MajsoulWssClient,
   action: GameAction,
@@ -61,6 +81,7 @@ function decodeAction(
   };
 }
 
+/*
 export function decodeGameRecordData(
   client: MajsoulWssClient,
   payload: Uint8Array,
@@ -120,5 +141,82 @@ export function decodeGameRecordData(
     data: decodedDetails,
     records,
     actions,
+  };
+}
+*/
+
+export function decodeGameRecordData(
+  client: MajsoulWssClient,
+  payload: Uint8Array,
+): JsCompatibleGameRecordData {
+  const wrapper = client.decodePayload<Wrapper>("Wrapper", payload);
+
+  if (!wrapper?.data?.length) {
+    throw new Error("ゲーム記録データの Wrapper が空です。");
+  }
+
+  const details = client.decodePayload<GameDetailRecords>(
+    "GameDetailRecords",
+    wrapper.data,
+  );
+
+  if (!details) {
+    throw new Error("GameDetailRecords を復号できませんでした。");
+  }
+
+  const records = (details.records ?? []).map((record) => {
+    const recordWrapper = client.decodePayload<Wrapper>("Wrapper", record);
+    const name = recordWrapper?.name ?? null;
+    let data: unknown = null;
+
+    if (recordWrapper?.data?.length && name) {
+      try {
+        data = client.decodePayload(name, recordWrapper.data);
+      } catch {
+        data = null;
+      }
+    }
+
+    return { name, data };
+  });
+
+  const actions = (details.actions ?? []).map((action) => {
+    let decodedResult: JsCompatibleGameRecordEvent | null = null;
+
+    if (action.result?.length) {
+      try {
+        const resultWrapper = client.decodePayload<Wrapper>(
+          "Wrapper",
+          action.result,
+        );
+        const name = resultWrapper?.name ?? null;
+        let data: unknown = null;
+
+        if (resultWrapper?.data?.length && name) {
+          data = client.decodePayload(name, resultWrapper.data);
+        }
+
+        decodedResult = { name, data };
+      } catch {
+        decodedResult = null;
+      }
+    }
+
+    const { result: _rawResult, ...actionFields } = action;
+    return {
+      ...actionFields,
+      result: decodedResult,
+    };
+  });
+
+  const decodedDetails = {
+    ...details,
+    records,
+    actions,
+  } as JsCompatibleGameDetailRecords;
+
+  return {
+    name: wrapper.name ?? null,
+    data: decodedDetails,
   };
 }
