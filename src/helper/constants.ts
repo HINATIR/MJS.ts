@@ -4,7 +4,6 @@ export interface GameMetaMode {
     room?: string;
     players?: number;
     length?: string;
-    text: string;
 }
 
 export const TITLE_NAMES: Record<number, string> = {
@@ -83,7 +82,36 @@ export const GAME_META_MODES: Record<
 };
 
 const RANK_BASE_NAMES = ["", "初心", "雀士", "雀傑", "雀豪", "雀聖"];
-const KANJI_NUMBERS = ["", "一", "二", "三"];
+
+const RANK_POINT_LIMITS: Record<number, number[]> = {
+    1: [20, 80, 200],
+    2: [600, 800, 1000],
+    3: [1200, 1400, 2000],
+    4: [2800, 3200, 3600],
+    5: [4000, 6000, 9000],
+};
+
+const RANK_POINT_STARTS: Record<number, number[]> = {
+    1: [0, 0, 0],
+    2: [300, 400, 500],
+    3: [600, 700, 1000],
+    4: [1400, 1600, 1800],
+    5: [2000, 3000, 4500],
+};
+
+export interface RankProgressInfo {
+    id: number;
+    category: number;
+    categoryName?: string;
+    tier: number;
+    step: number;
+    rankName?: string;
+    rankStep?: number;
+    initialPoint: number | null;
+    promotionPoint: number | null;
+    pointUnit: "段位pt" | "魂珠";
+    maxPoint: number | null;
+}
 
 export function titleName(id: number): string {
     return TITLE_NAMES[id] ?? `未知の称号 (${id})`;
@@ -93,18 +121,33 @@ export function gameMetaMode(id: number): GameMetaMode {
     const mode = GAME_META_MODES[id];
 
     if (mode === null) {
-        return { id, text: "N/A" };
+        return { id };
     }
 
     if (!mode) {
-        return { id, text: `未知のゲームモード (${id})` };
+        return { id };
     }
 
     return {
         id,
         ...mode,
-        text: `${mode.type} ${mode.room} ${mode.players}人 ${mode.length}`,
     };
+}
+
+export function gameModeType(id: number): string | undefined {
+    return gameMetaMode(id).type;
+}
+
+export function gameModeRoom(id: number): string | undefined {
+    return gameMetaMode(id).room;
+}
+
+export function gameModePlayers(id: number): number | undefined {
+    return gameMetaMode(id).players;
+}
+
+export function gameModeLength(id: number): string | undefined {
+    return gameMetaMode(id).length;
 }
 
 export function rankName(id: number): string {
@@ -112,19 +155,123 @@ export function rankName(id: number): string {
     const category = Math.floor(value / 10000);
     const tier = Math.floor((value % 10000) / 100);
     const step = value % 100;
-    const prefix = category === 1 ? "四麻" : category === 2 ? "三麻" : "";
-
     if ((category === 1 || category === 2) && tier >= 1 && tier <= 5) {
-        return `${prefix}${RANK_BASE_NAMES[tier]}${KANJI_NUMBERS[step] ?? step}`;
+        return RANK_BASE_NAMES[tier];
     }
 
     if ((category === 1 || category === 2) && tier === 6 && step === 1) {
-        return `${prefix}魂天`;
+        return "魂天";
     }
 
     if ((category === 1 || category === 2) && tier === 7) {
-        return `${prefix}魂天${String(step).padStart(2, "0")}`;
+        return "魂天";
     }
 
-    return `未知の段位 (${id})`;
+    return "未知の段位";
+}
+
+export function rankCategoryName(id: number): string | undefined {
+    const category = Math.floor(Number(id) / 10000);
+    return category === 1 ? "四麻" : category === 2 ? "三麻" : undefined;
+}
+
+export function rankStep(id: number): number | undefined {
+    const value = Number(id);
+    const tier = Math.floor((value % 10000) / 100);
+    const step = value % 100;
+
+    if (tier >= 1 && tier <= 5 && step >= 1 && step <= 3) {
+        return step;
+    }
+
+    if (tier === 6 && step === 1) {
+        return 1;
+    }
+
+    if (tier === 7 && step >= 1) {
+        return step;
+    }
+
+    return undefined;
+}
+
+/** Return the rank's initial and promotion points. */
+export function rankInfo(id: number): RankProgressInfo {
+    const value = Number(id);
+    const category = Math.floor(value / 10000);
+    const tier = Math.floor((value % 10000) / 100);
+    const step = value % 100;
+    const categoryName = rankCategoryName(value);
+    const rankLabel = rankName(value);
+    const rankLevel = rankStep(value);
+
+    if (tier >= 1 && tier <= 5 && step >= 1 && step <= 3) {
+        const limits = RANK_POINT_LIMITS[tier];
+        const initialPoint = RANK_POINT_STARTS[tier]?.[step - 1] ?? null;
+
+        return {
+            id: value,
+            category,
+            categoryName,
+            tier,
+            step,
+            rankName: rankLabel,
+            rankStep: rankLevel,
+            initialPoint,
+            promotionPoint: limits?.[step - 1] ?? null,
+            pointUnit: "段位pt",
+            maxPoint: limits?.[step - 1] ?? null,
+        };
+    }
+
+    // 魂天の段位値は通常の段位ptを100で割った魂珠で管理される。
+    // 現在のprotoでは魂天Lv1がtier 6/step 1、以降がtier 7/stepで表現される。
+    const soulLevel = tier === 6 && step === 1
+        ? 1
+        : tier === 7 && step >= 1
+          ? step
+          : null;
+
+    if (soulLevel !== null) {
+        return {
+            id: value,
+            category,
+            categoryName,
+            tier,
+            step,
+            rankName: rankLabel,
+            rankStep: rankLevel,
+            initialPoint: soulLevel === 1 ? 0 : null,
+            promotionPoint: soulLevel < 20 ? 20 : null,
+            pointUnit: "魂珠",
+            maxPoint: soulLevel < 20 ? 20 : null,
+        };
+    }
+
+    return {
+        id: value,
+        category,
+        categoryName,
+        tier,
+        step,
+        rankName: rankLabel,
+        rankStep: rankLevel,
+        initialPoint: null,
+        promotionPoint: null,
+        pointUnit: "段位pt",
+        maxPoint: null,
+    };
+}
+
+/** Convert regular rank points to the soul-point display value. */
+export function rankPointToSoulPoint(point: number): number {
+    return point / 100;
+}
+
+/** Format a rank value for display, including one decimal for 魂珠. */
+export function formatRankPoint(
+    point: number,
+    unit: "段位pt" | "魂珠",
+): string {
+    return unit === "魂珠" ? (point / 100).toFixed(1) : String(point);
 }

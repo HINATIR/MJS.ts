@@ -22,15 +22,16 @@ function formatGameRule(record: Awaited<ReturnType<MahjongSoulSession["lq"]["Lob
   const config = record.head?.config;
   const modeId = config?.meta?.mode_id ?? config?.mode?.mode;
   const mode = gameMetaMode(modeId ?? -1);
-  const playerLabel = mode.players
-    ? mode.players === 4
-      ? "ヨンマ"
-      : mode.players === 3
-        ? "サンマ"
-        : `${mode.players}人麻雀`
-    : "";
+  const parts = [
+    mode.type,
+    mode.room,
+    mode.players ? `${mode.players}人` : undefined,
+    mode.length,
+  ].filter((part): part is string => Boolean(part));
 
-  return playerLabel ? `${playerLabel}・${mode.text}` : mode.text;
+  return parts.length > 0
+    ? parts.join("・")
+    : `未知のゲームモード (${mode.id})`;
 }
 
 function printGameSummary(
